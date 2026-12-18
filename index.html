@@ -31,10 +31,21 @@
     .card-title { font-size: 1.3rem; font-weight: 800; margin: 0 0 14px; color: #1e293b; }
 
     .latest-card { background: #ecfdf5; border: 3px solid #15803d; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
     .latest-badge {
       display: inline-block; background: #15803d; color: #ffffff;
-      font-size: 1rem; font-weight: 700; padding: 4px 14px; border-radius: 999px; margin-bottom: 10px;
+      font-size: 0.98rem; font-weight: 700; padding: 4px 14px; border-radius: 999px;
     }
+    .countdown-pill {
+      display: inline-block; font-size: 0.98rem; font-weight: 800;
+      padding: 4px 14px; border-radius: 999px;
+    }
+    .cd-today { background: #dc2626; color: #ffffff; }
+    .cd-tomorrow { background: #ea580c; color: #ffffff; }
+    .cd-future { background: #0f766e; color: #ffffff; }
+    .cd-unknown { background: #fef3c7; color: #92400e; border: 2px solid #d97706; }
+    .cd-past { background: #e2e8f0; color: #334155; font-size: 0.9rem; }
+
     .big-date { font-size: 1.55rem; font-weight: 800; color: #14532d; margin: 4px 0; }
     .big-time { font-size: 1.25rem; font-weight: 700; color: #0f766e; margin-bottom: 10px; }
     .info-line { font-size: 1.15rem; margin: 6px 0; color: #1e293b; }
@@ -76,10 +87,20 @@
     .status-success { background: #dcfce7; color: #14532d; border: 2px solid #16a34a; display: block; }
     .status-error   { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; display: block; }
 
+    /* รายการนัดหมอที่ยังไม่ถึงวัน (ใบที่ 2 เป็นต้นไป) */
+    .upcoming-item {
+      background: #f0fdf4; border: 2px solid #86efac; border-left: 8px solid #15803d;
+      border-radius: 14px; padding: 14px; margin-bottom: 12px;
+    }
+    .upcoming-item:last-child { margin-bottom: 0; }
+    .upcoming-date { font-size: 1.2rem; font-weight: 800; color: #14532d; }
+
+    /* รายการประวัติเก่า (เลยวันนัดแล้วเท่านั้น) */
     .history-item {
       background: #f8fafc; border: 2px solid #cbd5e1; border-left: 8px solid #475569;
       border-radius: 14px; padding: 14px; margin-bottom: 12px;
     }
+    .history-item:last-child { margin-bottom: 0; }
     .history-date { font-size: 1.2rem; font-weight: 800; color: #0f172a; }
     .action-row {
       display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px;
@@ -138,7 +159,11 @@
 
     <div id="globalNotice" class="status-box global-notice"></div>
 
+    <!-- นัดหมอที่กำลังจะถึง (ใบที่ใกล้ที่สุด) -->
     <div id="latestContainer"></div>
+
+    <!-- นัดหมอใบอื่นที่ยังไม่ถึงวันนัด (ถ้ามีมากกว่า 1 ใบ) -->
+    <div id="upcomingContainer"></div>
 
     <div class="card">
       <div class="card-title">📸 เพิ่มใบนัดหมอใบใหม่</div>
@@ -200,6 +225,111 @@
       btnEl.classList.add('active');
     }
 
+    // คืนวันที่วันนี้ในโซนเวลาประเทศไทย (UTC+7) รูปแบบ YYYY-MM-DD
+    function getTodayBangkokIso() {
+      const nowBkk = new Date(Date.now() + 7 * 60 * 60 * 1000);
+      const y = nowBkk.getUTCFullYear();
+      const m = String(nowBkk.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(nowBkk.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function normalizeYear(yNum) {
+      if (yNum >= 2400) return yNum - 543;
+      if (yNum < 100) return yNum >= 60 ? (2500 + yNum - 543) : (2000 + yNum);
+      return yNum;
+    }
+
+    function buildValidIso(y, m, d) {
+      if (!y || !m || !d || m < 1 || m > 12 || d < 1 || d > 31) return null;
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+        return null;
+      }
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function parseThaiMonth(raw) {
+      const key = String(raw || '').replace(/[\.\s]/g, '');
+      const map = {
+        'มกราคม': 1, 'มค': 1,
+        'กุมภาพันธ์': 2, 'กพ': 2,
+        'มีนาคม': 3, 'มีค': 3,
+        'เมษายน': 4, 'เมย': 4,
+        'พฤษภาคม': 5, 'พค': 5,
+        'มิถุนายน': 6, 'มิย': 6,
+        'กรกฎาคม': 7, 'กค': 7,
+        'สิงหาคม': 8, 'สค': 8,
+        'กันยายน': 9, 'กย': 9,
+        'ตุลาคม': 10, 'ตค': 10,
+        'พฤศจิกายน': 11, 'พย': 11,
+        'ธันวาคม': 12, 'ธค': 12
+      };
+      return map[key] || null;
+    }
+
+    function parseNumericDate(str) {
+      const s = String(str || '').trim();
+      if (!s || s === '-') return null;
+
+      // รูปแบบ YYYY-MM-DD หรือ YYYY/MM/DD
+      const ymd = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+      if (ymd) {
+        return buildValidIso(normalizeYear(Number(ymd[1])), Number(ymd[2]), Number(ymd[3]));
+      }
+
+      // รูปแบบ DD/MM/YYYY หรือ DD-MM-YYYY
+      const dmy = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/);
+      if (dmy) {
+        return buildValidIso(normalizeYear(Number(dmy[3])), Number(dmy[2]), Number(dmy[1]));
+      }
+      return null;
+    }
+
+    // แปลงวันที่นัดเป็น YYYY-MM-DD (ค.ศ.) โดยเช็ก dateIso ก่อน แล้วสำรองจาก dateThai
+    function parseAppointmentDateIso(item) {
+      const fromIso = parseNumericDate(item.dateIso);
+      if (fromIso) return fromIso;
+
+      const th = String(item.dateThai || '').trim();
+      if (!th || th === '-') return null;
+
+      const thMatch = th.match(/(\d{1,2})\s*(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม|ม\.?\s*ค\.?|ก\.?\s*พ\.?|มี\.?\s*ค\.?|เม\.?\s*ย\.?|พ\.?\s*ค\.?|มิ\.?\s*ย\.?|ก\.?\s*ค\.?|ส\.?\s*ค\.?|ก\.?\s*ย\.?|ต\.?\s*ค\.?|พ\.?\s*ย\.?|ธ\.?\s*ค\.?)\s*(?:พ\.?\s*ศ\.?\s*)?(\d{2,4})/);
+      if (thMatch) {
+        const d = Number(thMatch[1]);
+        const m = parseThaiMonth(thMatch[2]);
+        const y = normalizeYear(Number(thMatch[3]));
+        const built = buildValidIso(y, m, d);
+        if (built) return built;
+      }
+
+      return parseNumericDate(th);
+    }
+
+    // จำนวนวันจากวันนี้ไปถึงวันนัด (0 = วันนี้, >0 = ยังไม่ถึง, <0 = เลยวันนัดแล้ว)
+    function diffDaysFromToday(isoStr, todayIso) {
+      if (!isoStr || !todayIso) return null;
+      const [y1, m1, d1] = todayIso.split('-').map(Number);
+      const [y2, m2, d2] = isoStr.split('-').map(Number);
+      return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+    }
+
+    function getCountdownBadgeHtml(diffDays) {
+      if (diffDays === null) {
+        return '<span class="countdown-pill cd-unknown">⚠️ กรุณาตรวจวันที่กับใบนัดจริง</span>';
+      }
+      if (diffDays === 0) {
+        return '<span class="countdown-pill cd-today">🔴 วันนี้ไปหาหมอ!</span>';
+      }
+      if (diffDays === 1) {
+        return '<span class="countdown-pill cd-tomorrow">🟠 พรุ่งนี้ไปหาหมอ</span>';
+      }
+      if (diffDays > 1) {
+        return `<span class="countdown-pill cd-future">🟢 อีก ${diffDays} วันถึงวันนัด</span>`;
+      }
+      return '<span class="countdown-pill cd-past">เลยวันนัดแล้ว</span>';
+    }
+
     function handleFileSelect(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -236,7 +366,7 @@
         img.src = event.target.result;
       };
       reader.readAsDataURL(file);
-      e.target.value = ''; // เพื่อให้ถ่ายรูปหรือเลือกไฟล์ซ้ำได้เสมอ
+      e.target.value = '';
     }
 
     async function uploadAndScan() {
@@ -266,7 +396,15 @@
         compressedBase64 = '';
 
         const d = data.saved || {};
-        setStatus('success', `✅ บันทึกสำเร็จแล้ว! นัดวันที่ ${d.appointment_date_thai || '-'} เวลา ${d.appointment_time || '-'}`);
+        const savedIso = parseAppointmentDateIso({
+          dateIso: d.appointment_date_iso,
+          dateThai: d.appointment_date_thai
+        });
+        const todayIso = getTodayBangkokIso();
+        const isPast = savedIso !== null && savedIso < todayIso;
+        const whereMsg = isPast ? ' (เลยวันนัดแล้ว จึงเก็บไว้ในประวัติครั้งก่อนๆ)' : '';
+
+        setStatus('success', `✅ บันทึกสำเร็จแล้ว! นัดวันที่ ${d.appointment_date_thai || '-'} เวลา ${d.appointment_time || '-'}${whereMsg}`);
         renderAll(data.history);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
@@ -295,45 +433,131 @@
     function renderAll(list) {
       appointmentsData = list || [];
       const latestBox = document.getElementById('latestContainer');
+      const upcomingBox = document.getElementById('upcomingContainer');
       const historyBox = document.getElementById('historyList');
 
       if (appointmentsData.length === 0) {
         latestBox.innerHTML = '';
+        upcomingBox.innerHTML = '';
         historyBox.innerHTML = '<div class="empty-msg">ยังไม่มีใบนัดที่บันทึกไว้ค่ะ ลองกดถ่ายรูปด้านบนได้เลย</div>';
         return;
       }
 
-      const latest = appointmentsData[0];
-      latestBox.innerHTML = `
-        <div class="card latest-card">
-          <div class="latest-badge">⭐ นัดหมอล่าสุด</div>
-          <div class="big-date">📅 ${esc(latest.dateThai)}</div>
-          <div class="big-time">⏰ เวลา: ${esc(latest.time)}</div>
-          <div class="info-line">🏥 <strong>สถานที่:</strong> ${esc(latest.hospital)}</div>
-          <div class="info-line">🚪 <strong>แผนก:</strong> ${esc(latest.department)}</div>
-          <div class="info-line">👩‍⚕️ <strong>คุณหมอ:</strong> ${esc(latest.doctor)}</div>
-          ${hasNote(latest.notes) ? `<div class="note-box">⚠️ ข้อควรระวัง: ${esc(latest.notes)}</div>` : ''}
-          <button class="btn-big btn-speak" onclick="speakAppointment(0)">🔊 กดฟังเสียงอ่านนัดนี้</button>
-          <button class="btn-delete-latest" onclick="openDeleteModal(0)">🗑️ ลบใบนัดนี้ (กรณีถ่ายผิดวัน)</button>
-        </div>
-      `;
+      const todayIso = getTodayBangkokIso();
+      const upcomingList = [];
+      const pastList = [];
 
-      if (appointmentsData.length === 1) {
-        historyBox.innerHTML = '<div class="empty-msg">ยังไม่มีประวัติเก่ากว่านี้ค่ะ</div>';
+      appointmentsData.forEach((item, idx) => {
+        const parsedIso = parseAppointmentDateIso(item);
+        const diffDays = diffDaysFromToday(parsedIso, todayIso);
+        const entry = { item, idx, parsedIso, diffDays };
+
+        // ต้องเลยวันนัดไปแล้วเท่านั้น (วันที่ < วันนี้) ถึงจะไปอยู่ประวัตินัดหมอครั้งก่อนๆ
+        if (parsedIso !== null && parsedIso < todayIso) {
+          pastList.push(entry);
+        } else {
+          upcomingList.push(entry);
+        }
+      });
+
+      // นัดที่ยังไม่ถึง: เรียงวันที่ใกล้ที่สุดขึ้นก่อน (ใบที่ไม่พบวันที่ชัดเจนวางไว้ท้ายกลุ่ม)
+      upcomingList.sort((a, b) => {
+        if (a.parsedIso && !b.parsedIso) return -1;
+        if (!a.parsedIso && b.parsedIso) return 1;
+        if (a.parsedIso && b.parsedIso) {
+          const cmp = a.parsedIso.localeCompare(b.parsedIso);
+          if (cmp !== 0) return cmp;
+        }
+        return a.idx - b.idx;
+      });
+
+      // ประวัติเก่า (เลยวันนัดแล้ว): เรียงวันที่เพิ่งผ่านมาล่าสุดขึ้นก่อน
+      pastList.sort((a, b) => {
+        const cmp = b.parsedIso.localeCompare(a.parsedIso);
+        if (cmp !== 0) return cmp;
+        return a.idx - b.idx;
+      });
+
+      // 1. แสดงการ์ดนัดที่ใกล้ที่สุด (หรือข้อความแจ้งหากไม่มีนัดที่กำลังจะถึง)
+      if (upcomingList.length === 0) {
+        latestBox.innerHTML = `
+          <div class="card">
+            <div class="empty-msg">ตอนนี้ยังไม่มีนัดหมอที่ยังไม่ถึงวันค่ะ (นัดเดิมทั้งหมดเลยวันไปแล้ว)</div>
+          </div>
+        `;
+        upcomingBox.innerHTML = '';
+      } else {
+        const first = upcomingList[0];
+        const latest = first.item;
+        const heroTitle = first.diffDays === 0 ? '⭐ นัดหมอวันนี้' : '⭐ นัดหมอที่กำลังจะถึง';
+
+        latestBox.innerHTML = `
+          <div class="card latest-card">
+            <div class="badge-row">
+              <span class="latest-badge">${heroTitle}</span>
+              ${getCountdownBadgeHtml(first.diffDays)}
+            </div>
+            <div class="big-date">📅 ${esc(latest.dateThai)}</div>
+            <div class="big-time">⏰ เวลา: ${esc(latest.time)}</div>
+            <div class="info-line">🏥 <strong>สถานที่:</strong> ${esc(latest.hospital)}</div>
+            <div class="info-line">🚪 <strong>แผนก:</strong> ${esc(latest.department)}</div>
+            <div class="info-line">👩‍⚕️ <strong>คุณหมอ:</strong> ${esc(latest.doctor)}</div>
+            ${hasNote(latest.notes) ? `<div class="note-box">⚠️ ข้อควรระวัง: ${esc(latest.notes)}</div>` : ''}
+            <button class="btn-big btn-speak" onclick="speakAppointment(${first.idx})">🔊 กดฟังเสียงอ่านนัดนี้</button>
+            <button class="btn-delete-latest" onclick="openDeleteModal(${first.idx})">🗑️ ลบใบนัดนี้ (กรณีถ่ายผิดวัน)</button>
+          </div>
+        `;
+
+        // 2. แสดงนัดอื่นๆ ที่ยังไม่ถึงวันนัด (แยกออกมาไม่ปนกับประวัติเก่า)
+        if (upcomingList.length > 1) {
+          upcomingBox.innerHTML = `
+            <div class="card">
+              <div class="card-title">📅 นัดหมอครั้งถัดไป (ยังไม่ถึงวันนัด)</div>
+              ${upcomingList.slice(1).map(entry => {
+                const it = entry.item;
+                return `
+                  <div class="upcoming-item">
+                    <div class="badge-row">
+                      ${getCountdownBadgeHtml(entry.diffDays)}
+                    </div>
+                    <div class="upcoming-date">📅 ${esc(it.dateThai)} (${esc(it.time)})</div>
+                    <div class="info-line">🏥 ${esc(it.hospital)} - ${esc(it.department)}</div>
+                    <div class="info-line">👩‍⚕️ คุณหมอ: ${esc(it.doctor)}</div>
+                    ${hasNote(it.notes) ? `<div class="note-box">⚠️ ${esc(it.notes)}</div>` : ''}
+                    <div class="action-row">
+                      <button class="btn-speak-small" onclick="speakAppointment(${entry.idx})">🔊 อ่านให้ฟัง</button>
+                      <button class="btn-delete-small" onclick="openDeleteModal(${entry.idx})">🗑️ ลบรายการนี้</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        } else {
+          upcomingBox.innerHTML = '';
+        }
+      }
+
+      // 3. แสดงประวัตินัดหมอครั้งก่อนๆ (เฉพาะที่เลยวันนัดแล้วเท่านั้น)
+      if (pastList.length === 0) {
+        historyBox.innerHTML = '<div class="empty-msg">ยังไม่มีประวัติที่เลยวันนัดแล้วค่ะ</div>';
         return;
       }
 
-      historyBox.innerHTML = appointmentsData.slice(1).map((item, idx) => {
-        const realIdx = idx + 1;
+      historyBox.innerHTML = pastList.map(entry => {
+        const it = entry.item;
         return `
           <div class="history-item">
-            <div class="history-date">📅 ${esc(item.dateThai)} (${esc(item.time)})</div>
-            <div class="info-line">🏥 ${esc(item.hospital)} - ${esc(item.department)}</div>
-            <div class="info-line">👩‍⚕️ คุณหมอ: ${esc(item.doctor)}</div>
-            ${hasNote(item.notes) ? `<div class="note-box">⚠️ ${esc(item.notes)}</div>` : ''}
+            <div class="badge-row">
+              ${getCountdownBadgeHtml(entry.diffDays)}
+            </div>
+            <div class="history-date">📅 ${esc(it.dateThai)} (${esc(it.time)})</div>
+            <div class="info-line">🏥 ${esc(it.hospital)} - ${esc(it.department)}</div>
+            <div class="info-line">👩‍⚕️ คุณหมอ: ${esc(it.doctor)}</div>
+            ${hasNote(it.notes) ? `<div class="note-box">⚠️ ${esc(it.notes)}</div>` : ''}
             <div class="action-row">
-              <button class="btn-speak-small" onclick="speakAppointment(${realIdx})">🔊 อ่านให้ฟัง</button>
-              <button class="btn-delete-small" onclick="openDeleteModal(${realIdx})">🗑️ ลบรายการนี้</button>
+              <button class="btn-speak-small" onclick="speakAppointment(${entry.idx})">🔊 อ่านให้ฟัง</button>
+              <button class="btn-delete-small" onclick="openDeleteModal(${entry.idx})">🗑️ ลบรายการนี้</button>
             </div>
           </div>
         `;
