@@ -45,7 +45,7 @@
 
     .btn-big {
       width: 100%; border: none; border-radius: 16px; padding: 18px 16px;
-      font-size: 1.3rem; font-weight: 800; cursor: pointer;
+      font-size: 1.25rem; font-weight: 800; cursor: pointer;
       display: flex; align-items: center; justify-content: center; gap: 10px;
       margin-bottom: 12px; box-shadow: 0 4px 0 rgba(0,0,0,0.18);
     }
@@ -55,7 +55,13 @@
     .btn-gallery { background: #e2e8f0; color: #0f172a; border: 2px solid #94a3b8; }
     .btn-save { background: #1d4ed8; color: #ffffff; display: none; margin-top: 14px; }
     .btn-speak { background: #f59e0b; color: #1a1a1a; margin-top: 14px; padding: 14px; font-size: 1.15rem; }
-    .btn-big:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-delete-latest {
+      width: 100%; margin-top: 12px; background: #ffffff; color: #b91c1c;
+      border: 2px solid #dc2626; border-radius: 14px; padding: 12px 14px;
+      font-size: 1.05rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-delete-latest:active { background: #fef2f2; }
+    .btn-big:disabled, .btn-delete-latest:disabled { opacity: 0.6; cursor: not-allowed; }
 
     #preview {
       width: 100%; max-height: 360px; object-fit: contain; border-radius: 14px;
@@ -65,6 +71,7 @@
       margin-top: 14px; padding: 16px; border-radius: 14px;
       font-size: 1.15rem; font-weight: 700; text-align: center; display: none;
     }
+    .global-notice { margin-top: 0; margin-bottom: 16px; }
     .status-loading { background: #dbeafe; color: #1e3a8a; border: 2px solid #3b82f6; display: block; }
     .status-success { background: #dcfce7; color: #14532d; border: 2px solid #16a34a; display: block; }
     .status-error   { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; display: block; }
@@ -74,11 +81,47 @@
       border-radius: 14px; padding: 14px; margin-bottom: 12px;
     }
     .history-date { font-size: 1.2rem; font-weight: 800; color: #0f172a; }
-    .btn-speak-small {
-      margin-top: 10px; background: #fef3c7; border: 2px solid #d97706; color: #78350f;
-      border-radius: 10px; padding: 8px 14px; font-size: 1rem; font-weight: 700; cursor: pointer;
+    .action-row {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px;
     }
+    .btn-speak-small {
+      background: #fef3c7; border: 2px solid #d97706; color: #78350f;
+      border-radius: 10px; padding: 9px 14px; font-size: 1rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-delete-small {
+      background: #ffffff; border: 2px solid #dc2626; color: #b91c1c;
+      border-radius: 10px; padding: 9px 14px; font-size: 1rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-delete-small:active { background: #fef2f2; }
     .empty-msg { text-align: center; color: #64748b; font-size: 1.1rem; padding: 14px 0; }
+
+    /* หน้าต่างถามยืนยันก่อนลบ (ขนาดใหญ่สำหรับผู้สูงอายุ) */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 1000; overflow-y: auto;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+      background: #ffffff; border-radius: 22px; padding: 22px;
+      border: 3px solid #dc2626; box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+    }
+    .modal-title {
+      font-size: 1.4rem; font-weight: 800; color: #991b1b;
+      text-align: center; margin: 0 0 12px;
+    }
+    .modal-preview {
+      background: #fef2f2; border: 2px solid #fca5a5; border-radius: 14px;
+      padding: 14px; margin-bottom: 14px; font-size: 1.1rem; color: #1f2937;
+    }
+    .modal-preview .mp-date { font-size: 1.25rem; font-weight: 800; color: #991b1b; margin-bottom: 4px; }
+    .modal-warn {
+      text-align: center; font-size: 1.05rem; font-weight: 700;
+      color: #7f1d1d; margin-bottom: 16px;
+    }
+    .btn-modal-cancel { background: #e2e8f0; color: #0f172a; border: 2px solid #64748b; }
+    .btn-modal-confirm { background: #dc2626; color: #ffffff; }
   </style>
 </head>
 <body>
@@ -92,6 +135,8 @@
         <button class="btn-font" onclick="setFontSize(24, this)">ใหญ่มาก</button>
       </div>
     </div>
+
+    <div id="globalNotice" class="status-box global-notice"></div>
 
     <div id="latestContainer"></div>
 
@@ -120,12 +165,31 @@
     </div>
   </div>
 
+  <!-- หน้าต่างยืนยันการลบ -->
+  <div id="deleteModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle" onclick="handleBackdropClick(event)">
+    <div class="modal-box">
+      <h2 id="deleteModalTitle" class="modal-title">🗑️ ยืนยันการลบใบนัดนี้?</h2>
+      <div id="deleteModalPreview" class="modal-preview"></div>
+      <div class="modal-warn">⚠️ ถ้าลบแล้วจะไม่สามารถกู้คืนได้นะคะ</div>
+
+      <button id="btnCancelDelete" class="btn-big btn-modal-cancel" onclick="closeDeleteModal()">
+        ↩️ ไม่ลบ (เก็บไว้เหมือนเดิม)
+      </button>
+      <button id="btnConfirmDelete" class="btn-big btn-modal-confirm" onclick="confirmDelete()">
+        🗑️ ยืนยันลบใบนัดนี้
+      </button>
+
+      <div id="deleteModalMsg" class="status-box"></div>
+    </div>
+  </div>
+
   <script>
-    // ====== วาง Web App URL จาก Google Apps Script ตรงนี้ ======
-    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwTdpfz5XUKzGGIlUZMDi-TY9ARjD_nF9Z0mP0-M91s2b2FV8mzy6farNvhOxuhEMZQ/exec';
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyU4gsr8XpQCEVajlA0GjR1AL9y1h-RCoZpxDQK6LrzzlatqXyKp7xxYIoMfA1x7zga/exec';
 
     let compressedBase64 = '';
     let appointmentsData = [];
+    let pendingDeleteIndex = null;
+    let isDeleting = false;
 
     document.getElementById('cameraInput').addEventListener('change', handleFileSelect);
     document.getElementById('galleryInput').addEventListener('change', handleFileSelect);
@@ -140,11 +204,13 @@
       const file = e.target.files[0];
       if (!file) return;
 
+      showGlobalNotice('', '');
       const reader = new FileReader();
       reader.onload = function(event) {
         const img = new Image();
         img.onload = function() {
-          const maxDim = 1200;
+          // ใช้ 1600px เพื่อให้เห็นรอยติ๊กถูกและลายมือปากกาชัดขึ้น
+          const maxDim = 1600;
           let w = img.width, h = img.height;
           if (w > maxDim || h > maxDim) {
             if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
@@ -170,18 +236,19 @@
         img.src = event.target.result;
       };
       reader.readAsDataURL(file);
+      e.target.value = ''; // เพื่อให้ถ่ายรูปหรือเลือกไฟล์ซ้ำได้เสมอ
     }
 
     async function uploadAndScan() {
       if (!compressedBase64) return;
       const btn = document.getElementById('saveBtn');
       btn.disabled = true;
+      showGlobalNotice('', '');
       setStatus('loading', '⏳ กำลังอ่านใบนัดให้คุณแม่ รอสักครู่นะคะ...');
 
       try {
         const res = await fetch(GAS_API_URL, {
           method: 'POST',
-          // ใช้ text/plain เพื่อเลี่ยง CORS Preflight ของ Google Apps Script
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             image: compressedBase64,
@@ -198,8 +265,8 @@
         document.getElementById('preview').style.display = 'none';
         compressedBase64 = '';
 
-        const d = data.saved;
-        setStatus('success', `✅ บันทึกสำเร็จแล้ว! นัดวันที่ ${d.appointment_date_thai} เวลา ${d.appointment_time}`);
+        const d = data.saved || {};
+        setStatus('success', `✅ บันทึกสำเร็จแล้ว! นัดวันที่ ${d.appointment_date_thai || '-'} เวลา ${d.appointment_time || '-'}`);
         renderAll(data.history);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
@@ -216,8 +283,13 @@
         renderAll(data.history);
       } catch (err) {
         document.getElementById('historyList').innerHTML =
-          '<div class="empty-msg">โหลดข้อมูลไม่สำเร็จ ตรวจสอบลิงก์ GAS_API_URL อีกครั้งค่ะ</div>';
+          '<div class="empty-msg">โหลดข้อมูลไม่สำเร็จ ตรวจสอบลิงก์ GAS_API_URL หรืออินเทอร์เน็ตอีกครั้งค่ะ</div>';
       }
+    }
+
+    function hasNote(notes) {
+      const text = String(notes || '').trim();
+      return text !== '' && text !== '-';
     }
 
     function renderAll(list) {
@@ -240,8 +312,9 @@
           <div class="info-line">🏥 <strong>สถานที่:</strong> ${esc(latest.hospital)}</div>
           <div class="info-line">🚪 <strong>แผนก:</strong> ${esc(latest.department)}</div>
           <div class="info-line">👩‍⚕️ <strong>คุณหมอ:</strong> ${esc(latest.doctor)}</div>
-          ${latest.notes && latest.notes !== '-' ? `<div class="note-box">⚠️ ข้อควรระวัง: ${esc(latest.notes)}</div>` : ''}
+          ${hasNote(latest.notes) ? `<div class="note-box">⚠️ ข้อควรระวัง: ${esc(latest.notes)}</div>` : ''}
           <button class="btn-big btn-speak" onclick="speakAppointment(0)">🔊 กดฟังเสียงอ่านนัดนี้</button>
+          <button class="btn-delete-latest" onclick="openDeleteModal(0)">🗑️ ลบใบนัดนี้ (กรณีถ่ายผิดวัน)</button>
         </div>
       `;
 
@@ -250,15 +323,112 @@
         return;
       }
 
-      historyBox.innerHTML = appointmentsData.slice(1).map((item, idx) => `
-        <div class="history-item">
-          <div class="history-date">📅 ${esc(item.dateThai)} (${esc(item.time)})</div>
-          <div class="info-line">🏥 ${esc(item.hospital)} - ${esc(item.department)}</div>
-          <div class="info-line">👩‍⚕️ คุณหมอ: ${esc(item.doctor)}</div>
-          ${item.notes && item.notes !== '-' ? `<div class="note-box">⚠️ ${esc(item.notes)}</div>` : ''}
-          <button class="btn-speak-small" onclick="speakAppointment(${idx + 1})">🔊 อ่านให้ฟัง</button>
-        </div>
-      `).join('');
+      historyBox.innerHTML = appointmentsData.slice(1).map((item, idx) => {
+        const realIdx = idx + 1;
+        return `
+          <div class="history-item">
+            <div class="history-date">📅 ${esc(item.dateThai)} (${esc(item.time)})</div>
+            <div class="info-line">🏥 ${esc(item.hospital)} - ${esc(item.department)}</div>
+            <div class="info-line">👩‍⚕️ คุณหมอ: ${esc(item.doctor)}</div>
+            ${hasNote(item.notes) ? `<div class="note-box">⚠️ ${esc(item.notes)}</div>` : ''}
+            <div class="action-row">
+              <button class="btn-speak-small" onclick="speakAppointment(${realIdx})">🔊 อ่านให้ฟัง</button>
+              <button class="btn-delete-small" onclick="openDeleteModal(${realIdx})">🗑️ ลบรายการนี้</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openDeleteModal(index) {
+      const item = appointmentsData[index];
+      if (!item) return;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+      pendingDeleteIndex = index;
+      const preview = document.getElementById('deleteModalPreview');
+      preview.innerHTML = `
+        <div class="mp-date">📅 ${esc(item.dateThai)}</div>
+        <div>⏰ เวลา: ${esc(item.time)}</div>
+        <div>🏥 ${esc(item.hospital)} (${esc(item.department)})</div>
+        <div>👩‍⚕️ คุณหมอ: ${esc(item.doctor)}</div>
+      `;
+
+      const msgBox = document.getElementById('deleteModalMsg');
+      msgBox.className = 'status-box';
+      msgBox.textContent = '';
+
+      document.getElementById('btnCancelDelete').disabled = false;
+      const confirmBtn = document.getElementById('btnConfirmDelete');
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = '🗑️ ยืนยันลบใบนัดนี้';
+
+      document.getElementById('deleteModal').classList.add('show');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function handleBackdropClick(e) {
+      if (e.target.id === 'deleteModal' && !isDeleting) {
+        closeDeleteModal();
+      }
+    }
+
+    function closeDeleteModal() {
+      if (isDeleting) return;
+      pendingDeleteIndex = null;
+      document.getElementById('deleteModal').classList.remove('show');
+      document.body.style.overflow = '';
+    }
+
+    async function confirmDelete() {
+      if (pendingDeleteIndex === null || isDeleting) return;
+      const item = appointmentsData[pendingDeleteIndex];
+      if (!item) {
+        closeDeleteModal();
+        return;
+      }
+
+      isDeleting = true;
+      const cancelBtn = document.getElementById('btnCancelDelete');
+      const confirmBtn = document.getElementById('btnConfirmDelete');
+      const msgBox = document.getElementById('deleteModalMsg');
+
+      cancelBtn.disabled = true;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = '⏳ กำลังลบข้อมูล...';
+      msgBox.className = 'status-box status-loading';
+      msgBox.textContent = '⏳ กำลังลบใบนัดออกจากสมุด รอสักครู่นะคะ...';
+
+      try {
+        const res = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'delete',
+            rowNumber: item.rowNumber,
+            recordedAt: item.recordedAt,
+            dateThai: item.dateThai
+          }),
+          redirect: 'follow'
+        });
+
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'ลบไม่สำเร็จ');
+
+        isDeleting = false;
+        renderAll(data.history);
+        closeDeleteModal();
+        setStatus('', '');
+        showGlobalNotice('success', `✅ ลบใบนัดวันที่ ${data.deletedDate || item.dateThai || '-'} เรียบร้อยแล้วค่ะ`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        isDeleting = false;
+        cancelBtn.disabled = false;
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = '🗑️ ยืนยันลบใบนัดนี้';
+        msgBox.className = 'status-box status-error';
+        msgBox.textContent = '❌ ลบไม่สำเร็จ: ' + err.message;
+      }
     }
 
     function speakAppointment(index) {
@@ -269,7 +439,7 @@
       }
       window.speechSynthesis.cancel();
       let text = `นัดหมอวันที่ ${item.dateThai} เวลา ${item.time} ที่ ${item.hospital} แผนก ${item.department} พบคุณหมอ ${item.doctor}`;
-      if (item.notes && item.notes !== '-') text += ` ข้อควรระวังคือ ${item.notes}`;
+      if (hasNote(item.notes)) text += ` ข้อควรระวังคือ ${item.notes}`;
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'th-TH';
       utter.rate = 0.9;
@@ -279,6 +449,12 @@
     function setStatus(type, msg) {
       const box = document.getElementById('statusBox');
       box.className = 'status-box' + (type ? ' status-' + type : '');
+      box.textContent = msg;
+    }
+
+    function showGlobalNotice(type, msg) {
+      const box = document.getElementById('globalNotice');
+      box.className = 'status-box global-notice' + (type ? ' status-' + type : '');
       box.textContent = msg;
     }
 
